@@ -5,6 +5,7 @@ import {
   compareAddresses,
   isValidAddress,
   parseAddress,
+  ZERO_ADDRESS,
   type TronAddress,
 } from './address.js';
 import { concatBytes, hexToBytes, isArray, to0x, utf8 } from './bytes.js';
@@ -49,6 +50,14 @@ export function validateConfig(config: VaultConfig): VaultConfig {
   signers.forEach((s, i) => {
     if (!isValidAddress(s)) {
       throw invalidConfig(`signers[${i}] is not a valid base58 address`);
+    }
+    // The vault walks the list with `prev = 0` and reverts BadConfig on
+    // `signer <= prev`: address(0) can never be a signer, and a vault derived
+    // from such a config could receive funds but never execute.
+    if (s === ZERO_ADDRESS) {
+      throw invalidConfig(
+        `signers[${i}] is address(0), which no vault accepts`,
+      );
     }
   });
   for (let i = 1; i < n; i++) {

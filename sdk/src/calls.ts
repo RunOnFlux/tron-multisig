@@ -42,16 +42,29 @@ export function trxTransferCall(to: string, amount: bigint): Call {
   });
 }
 
-/** TRC-20 `transfer(to, amount)` on `token`. */
+/**
+ * TRC-20 `transfer(to, amount)` on `token`. A recipient of address(0) (a burn
+ * on tokens that allow it) or of the token contract itself (tokens sent to
+ * their own contract are almost always lost) is refused, like a TRX transfer
+ * to address(0). `decodeOpForDisplay` flags such calls built elsewhere.
+ */
 export function trc20TransferCall(
   token: string,
   to: string,
   amount: bigint,
 ): Call {
+  const tokenAddress = parseAddress(token);
+  const recipient = parseAddress(to);
+  if (recipient === ZERO_ADDRESS) {
+    throw invalidInput('TRC-20 transfer to address(0) (a burn)');
+  }
+  if (recipient === tokenAddress) {
+    throw invalidInput('TRC-20 transfer to the token contract itself');
+  }
   return freeze({
-    to: parseAddress(token),
+    to: tokenAddress,
     value: 0n,
-    data: encodeTrc20Transfer(parseAddress(to), amount),
+    data: encodeTrc20Transfer(recipient, amount),
     tokenId: 0n,
     tokenValue: 0n,
   });

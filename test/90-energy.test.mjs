@@ -103,7 +103,7 @@ describe('energy snapshot', () => {
       const d = D.contracts[name].deploy;
       row(
         `deploy-${name}`,
-        `deploy ${name}${name === 'SSPSponsor' ? ' (by S, percent 0, origin limit 1.5M)' : ''}`,
+        `deploy ${name}${name === 'SSPSponsor' ? ' (by S, percent 0, origin limit 1.25M)' : ''}`,
         {
           result: 'SUCCESS',
           energy_usage_total: d.energy_usage_total,

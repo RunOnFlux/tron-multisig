@@ -12,6 +12,7 @@
     "node:wait": "node scripts/wait-node.mjs",
     "chain:align": "node scripts/align-chain.mjs",
     "test": "vitest run --config vitest.config.mjs",
+    "test:unit": "vitest run --config vitest.unit.config.mjs",
     "format": "prettier --write \"**/*.{mjs,js,json,md}\"",
     "format:check": "prettier --check \"**/*.{mjs,js,json,md}\""
   },

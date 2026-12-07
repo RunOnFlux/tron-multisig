@@ -114,7 +114,8 @@ export function randomCall(rng: Rng): Call {
         to: rng.address(),
         value: 0n,
         data: new Uint8Array(0),
-        tokenId: rng.u256pos(),
+        // a transferable TRC-10 id: 1,000,000 < id < 2^63
+        tokenId: 1_000_001n + (rng.u256pos() % (MAX_TVM_AMOUNT - 1_000_000n)),
         tokenValue: rng.amount(),
       };
     default: // arbitrary call

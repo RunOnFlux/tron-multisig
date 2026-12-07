@@ -2,7 +2,13 @@ import { addressToBytes20, toHex20, type TronAddress } from './address.js';
 import { bigintToBytes, concatBytes, to0x, utf8 } from './bytes.js';
 import { invalidInput } from './errors.js';
 import { keccak256 } from './hash.js';
-import { validateOp, type Call, type Fee, type Op } from './op.js';
+import {
+  validateOp,
+  validateOpForVault,
+  type Call,
+  type Fee,
+  type Op,
+} from './op.js';
 
 /*
  * TIP-712 is EIP-712 with 20-byte addresses (the 0x41 prefix stripped) and
@@ -124,14 +130,17 @@ function digest(separator: Uint8Array, structHash: Uint8Array): Uint8Array {
 
 /**
  * The digest the vault members sign: `keccak256(0x1901 ‖ domainSeparator ‖
- * hashStruct(op))`, equal to `SSPVault.hashOp(op)`. The op is validated first,
- * so a digest is never produced for an op the vault would reject.
+ * hashStruct(op))`, equal to `SSPVault.hashOp(op)`. The op is validated first
+ * (`validateOpForVault`, so including the vault-dependent rules: no TRX /
+ * TRC-10 and no fee to the vault itself), so a digest is never produced for an
+ * op the vault rejects up front. The digest of every valid op is unchanged.
  */
 export function opDigest(
   chainId: bigint | number,
   vault: TronAddress,
   op: Op,
 ): Uint8Array {
+  validateOpForVault(op, vault);
   return digest(domainSeparator(chainId, vault), hashOpStruct(op));
 }
 
@@ -197,7 +206,7 @@ export function opTypedData(
     };
   };
 } {
-  validateOp(op);
+  validateOpForVault(op, vault);
   return {
     domain: {
       name: DOMAIN_NAME,

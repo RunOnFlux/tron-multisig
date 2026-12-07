@@ -3,7 +3,7 @@
 //  2. compile the contracts (build/*.json)
 //  3. fund the test actors, stake S for ENERGY, delegate BANDWIDTH from S to the relayer R
 //  4. deploy FRESH: SSPVault impl, SSPVaultFactory(impl), SSPSponsor(factory, OWNER) by S with
-//     consume_user_resource_percent = 0 and origin_energy_limit = 1,500,000, MockUSDT, TetherToken (mainnet
+//     consume_user_resource_percent = 0 and origin_energy_limit = 1,250,000, MockUSDT, TetherToken (mainnet
 //     bytecode), Echo, Reenterer, Burner, Probe, Rejector; allow-list R; issue (or reuse) a TRC-10 asset
 //  5. write build/deployments.json for the test files
 import fs from 'node:fs';

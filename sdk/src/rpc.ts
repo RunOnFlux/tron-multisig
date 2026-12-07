@@ -531,10 +531,22 @@ export class TronHttpClient {
    * `null` until the transaction is in a block (or solidified, with
    * `solidified`). A receipt whose `id` is not `txid` (e.g. a proxy caching
    * POST responses by URL) is refused with an `RpcError`.
+   *
+   * The node omits `receipt.result` only for transactions that ran no
+   * contract code (a plain TRX transfer): those read as `SUCCESS`. A
+   * smart-contract transaction always carries it, so a receipt without one
+   * is refused (`RpcError`) instead of being read as a success when it shows
+   * any trace of contract execution (`contract_address`, energy figures, a
+   * contract result, logs or internal transactions) or when the caller says
+   * the transaction is a contract call (`expectContract: true` — pass it for
+   * every `TriggerSmartContract` you wait on; the traces come from the node).
    */
   async getTransactionInfo(
     txid: string,
-    options: { readonly solidified?: boolean } = {},
+    options: {
+      readonly solidified?: boolean;
+      readonly expectContract?: boolean;
+    } = {},
   ): Promise<TransactionInfo | null> {
     if (!/^[0-9a-f]{64}$/.test(txid))
       throw invalidInput('txid must be 64 lowercase hex');
@@ -558,8 +570,30 @@ export class TronHttpClient {
       ? (i.contractResult as readonly JsonValue[])
       : [];
     const contractResult = hexField(crs[0], 'contractResult[0]');
+    if (receipt.result !== undefined && typeof receipt.result !== 'string') {
+      throw new RpcError('gettransactioninfobyid: receipt.result is not text');
+    }
+    if (receipt.result === undefined || receipt.result === '') {
+      const ranContract =
+        i.contract_address !== undefined ||
+        contractResult.length > 0 ||
+        i.log !== undefined ||
+        i.internal_transactions !== undefined ||
+        receipt.energy_usage !== undefined ||
+        receipt.energy_usage_total !== undefined ||
+        receipt.origin_energy_usage !== undefined ||
+        receipt.energy_fee !== undefined ||
+        receipt.energy_penalty_total !== undefined;
+      if (options.expectContract === true || ranContract) {
+        throw new RpcError(
+          `gettransactioninfobyid: the receipt of contract transaction ${txid} has no result; its outcome is unknown`,
+        );
+      }
+    }
     const result =
-      typeof receipt.result === 'string' ? receipt.result : 'SUCCESS';
+      typeof receipt.result === 'string' && receipt.result !== ''
+        ? receipt.result
+        : 'SUCCESS';
     const failed = result !== 'SUCCESS' || i.result === 'FAILED';
     return {
       id,
@@ -593,12 +627,15 @@ export class TronHttpClient {
       readonly intervalMs?: number;
       readonly attempts?: number;
       readonly solidified?: boolean;
+      /** See `getTransactionInfo`: set for every contract call. */
+      readonly expectContract?: boolean;
     },
   ): Promise<TransactionInfo> {
     const attempts = options.attempts ?? 60;
     for (let i = 0; i < attempts; i++) {
       const info = await this.getTransactionInfo(txid, {
         solidified: options.solidified === true,
+        expectContract: options.expectContract === true,
       });
       if (info !== null) return info;
       await options.sleep(options.intervalMs ?? 1000);

@@ -14,7 +14,8 @@
 //                   consume_user_resource_percent = 0 and origin_energy_limit = 1,250,000
 //   relayers        owner.setRelayer(relayer, true) for every relayer; when only the owner's ADDRESS is
 //                   known, the call is printed for the owner to sign elsewhere
-//   verify          on-chain checks of all of the above (runs after every deploying run)
+//   verify          on-chain checks of all of the above, including the value of every immutable in
+//                   the deployed code (runs after every deploying run)
 //
 // Keys and addresses: DEPLOY_KEYS_FILE (JSON written by scripts/gen-keys.mjs) and/or the environment:
 //   DEPLOY_DEPLOYER_KEY, DEPLOY_S_KEY, DEPLOY_OWNER_KEY or DEPLOY_OWNER_ADDRESS,
@@ -28,6 +29,12 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { id as ethersId } from 'ethers';
+import {
+  checkImmutables,
+  compareRuntime,
+  pendingVerdict,
+} from './lib/deploy-checks.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD = path.join(ROOT, 'build');
@@ -307,9 +314,9 @@ function compile() {
     if (!fs.existsSync(file))
       die(`${file} is missing (run without --no-compile)`);
     const a = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!a.immutableReferences)
+    if (!a.immutableReferences || !a.immutableNames)
       die(
-        `${file} has no immutableReferences (rebuild with the current scripts/compile.mjs)`,
+        `${file} has no immutableReferences / immutableNames (rebuild with the current scripts/compile.mjs)`,
       );
     artifacts[name] = a;
   }
@@ -360,41 +367,6 @@ async function call(contract, iface, fn, args = [], from) {
   });
   if (!r.ok) return { ok: false, error: r.message ?? r.txRet, ret: r.ret };
   return { ok: true, value: iface.decodeFunctionResult(fn, '0x' + r.ret) };
-}
-
-/**
- * Compare on-chain runtime code with the build. Bytes inside the compiler's immutable references are
- * masked; every occurrence of one immutable must carry the same value. Returns the immutable values.
- */
-function compareRuntime(onChainHex, artifact) {
-  const want = Buffer.from(strip0x(artifact.deployedBytecode), 'hex');
-  const got = Buffer.from(onChainHex, 'hex');
-  if (got.length !== want.length)
-    return {
-      ok: false,
-      reason: `runtime is ${got.length} bytes, build is ${want.length}`,
-    };
-  const masked = new Uint8Array(want.length);
-  const values = {};
-  for (const [id, refs] of Object.entries(artifact.immutableReferences)) {
-    for (const { start, length } of refs) {
-      masked.fill(1, start, start + length);
-      const v = got.subarray(start, start + length).toString('hex');
-      if (values[id] !== undefined && values[id] !== v)
-        return {
-          ok: false,
-          reason: `immutable ${id} differs between its occurrences`,
-        };
-      values[id] = v;
-    }
-  }
-  for (let i = 0; i < want.length; i++)
-    if (!masked[i] && got[i] !== want[i])
-      return {
-        ok: false,
-        reason: `runtime differs from the build at byte ${i}`,
-      };
-  return { ok: true, values };
 }
 
 // ------------------------------------------------------------------ transactions (with pending tracking)
@@ -470,15 +442,26 @@ async function settlePending() {
     saveState(state);
     return;
   }
+  // No receipt. Only a transaction that can no longer be included may be forgotten: running the step
+  // again for one that is in a block would deploy a second contract.
   const known = await T.api('/wallet/gettransactionbyid', { value: p.txid });
-  const ageMs = Date.now() - Date.parse(p.at);
-  if (known?.txID && ageMs < 10 * 60_000)
+  const verdict = pendingVerdict({
+    hasInfo: false,
+    known: Boolean(known?.txID),
+    ageMs: Date.now() - Date.parse(p.at),
+  });
+  if (verdict === 'wait')
     die(
-      `tx ${p.txid} is known to the node but not yet executed; run again in a minute`,
+      known?.txID
+        ? `tx ${p.txid} is known to the node but not yet executed; run again in a minute`
+        : `tx ${p.txid} is not on chain yet and may still be included; run again in two minutes`,
     );
-  if (ageMs < 2 * 60_000)
+  if (verdict !== 'expired')
     die(
-      `tx ${p.txid} is not on chain yet and may still be included; run again in two minutes`,
+      `tx ${p.txid} (${p.label}) is known to the node, but it has had no receipt for over ten minutes. ` +
+        `It may have executed, so the step is NOT run again. Look the transaction up on an explorer or ` +
+        `another node; if it succeeded, re-run against a node that serves its receipt; only if it ` +
+        `provably never executed, remove "pending" from ${path.relative(ROOT, STATE_FILE)} by hand.`,
     );
   log('  not on chain and expired; the step runs again');
   delete state.pending;
@@ -642,21 +625,34 @@ async function verify(artifacts) {
   if (!impl || !factory || !sponsor) return results;
   const from = accounts.deployer.base58;
 
-  // runtime code = build (immutables masked)
+  // runtime code = build (immutables masked), and every immutable holds the value this deployment
+  // must have given it (read straight from the code, not through a getter)
+  const immutableCtx = {
+    chainId: chain.chainId,
+    implementation: impl.addr,
+    factory: factory.addr,
+    domainSeparator: V.domainSeparator(chain.chainId, impl.addr),
+    hashedName: ethersId('SSP Vault'),
+    hashedVersion: ethersId('1'),
+  };
   for (const [step, rec] of Object.entries({
     implementation: impl,
     factory,
     sponsor,
   })) {
-    const cmp = compareRuntime(
-      await onChainCode(rec.base58),
-      artifacts[DEPLOY_STEPS[step].artifact],
-    );
+    const name = DEPLOY_STEPS[step].artifact;
+    const cmp = compareRuntime(await onChainCode(rec.base58), artifacts[name]);
     check(
       cmp.ok,
       `${step} runtime code matches the build`,
       cmp.reason ??
-        `sha256 ${sha256(artifacts[DEPLOY_STEPS[step].artifact].deployedBytecode).slice(0, 16)}…`,
+        `sha256 ${sha256(artifacts[name].deployedBytecode).slice(0, 16)}…`,
+    );
+    const problems = checkImmutables(name, cmp, artifacts[name], immutableCtx);
+    check(
+      problems.length === 0,
+      `${step} immutables (${Object.values(artifacts[name].immutableNames).join(', ')})`,
+      problems.join('; '),
     );
   }
 

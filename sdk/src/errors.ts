@@ -30,6 +30,7 @@ export class TronMultisigError extends Error {
 /** Why `decodeOpForDisplay` refused an operation. */
 export type PolicyViolation =
   | 'CALL_KIND_NOT_ALLOWED'
+  | 'TRANSFER_RECIPIENT_NOT_ALLOWED'
   | 'DEADLINE_EXPIRED'
   | 'DEADLINE_TOO_FAR'
   | 'FEE_RECIPIENT_NOT_PINNED'

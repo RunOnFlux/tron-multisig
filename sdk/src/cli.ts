@@ -303,7 +303,10 @@ async function submit(f: Flags, io: CliIo): Promise<void> {
       );
       const { txid } = await client.broadcastHex(serializeTransaction(tx));
       log({ step: 'deploy-broadcast', txid });
-      const info = await client.waitForTransaction(txid, { sleep: io.sleep });
+      const info = await client.waitForTransaction(txid, {
+        sleep: io.sleep,
+        expectContract: true,
+      });
       if (info.result !== 'SUCCESS') {
         throw new TronMultisigError(
           'BROADCAST_FAILED',
@@ -352,7 +355,10 @@ async function submit(f: Flags, io: CliIo): Promise<void> {
     );
     const { txid } = await client.broadcastHex(serializeTransaction(tx));
     log({ step: 'execute-broadcast', txid });
-    const info = await client.waitForTransaction(txid, { sleep: io.sleep });
+    const info = await client.waitForTransaction(txid, {
+      sleep: io.sleep,
+      expectContract: true,
+    });
     log({
       step: info.result === 'SUCCESS' ? 'executed' : 'failed',
       txid,
