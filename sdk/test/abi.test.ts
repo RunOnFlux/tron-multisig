@@ -463,7 +463,7 @@ describe('encodeExecute mirrors the vault rules', () => {
     to: rng.address(),
     value: 0n,
     data: new Uint8Array(0),
-    tokenId: 5n,
+    tokenId: 1_000_005n,
     tokenValue: 1n,
   };
   const fee = { token: rng.address(), amount: 0n, recipient: rng.address() };

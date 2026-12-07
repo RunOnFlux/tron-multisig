@@ -123,7 +123,7 @@ describe('constants and wiring', () => {
     expect(await sponsorView('isRelayer', [ACTORS.U.addr])).toBe(false);
   });
 
-  it('sponsor resource settings: origin = S, consume_user_resource_percent 0, origin_energy_limit 1,500,000', async () => {
+  it('sponsor resource settings: origin = S, consume_user_resource_percent 0, origin_energy_limit 1,250,000', async () => {
     const c = await N.getContract(C.SSPSponsor.base58);
     expect(c.origin_address).toBe(ACTORS.S.base58);
     expect(Number(c.consume_user_resource_percent ?? 0)).toBe(0);

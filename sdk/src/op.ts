@@ -16,6 +16,21 @@ export const MAX_CALLS = 16;
 export const MAX_TVM_AMOUNT = (1n << 63n) - 1n;
 /** Addresses 1..0xffffffff are TVM precompiles / system addresses (the vault's `PRECOMPILE_BOUND`). */
 export const PRECOMPILE_BOUND = 0xffffffffn;
+/**
+ * TRC-10 token ids are int64 values strictly above this (ids up to 1,000,000
+ * are reserved): `TRC10_TOKEN_ID_FLOOR < tokenId ≤ MAX_TVM_AMOUNT`. tron-solc's
+ * `transferToken` reverts on anything else, so the vault can never execute it.
+ */
+export const TRC10_TOKEN_ID_FLOOR = 1_000_000n;
+
+/** Whether `tokenId` is a TRC-10 id the TVM can transfer (1,000,000 < id < 2^63). */
+export function isValidTrc10TokenId(tokenId: bigint): boolean {
+  return (
+    typeof tokenId === 'bigint' &&
+    tokenId > TRC10_TOKEN_ID_FLOOR &&
+    tokenId <= MAX_TVM_AMOUNT
+  );
+}
 
 function uint160(address: TronAddress): bigint {
   let x = 0n;
@@ -104,7 +119,8 @@ function checkAddress(v: unknown, what: string): void {
 /**
  * Validate one call against the vault's rules (the same checks the contract
  * enforces, so an invalid call can never be signed):
- * - `tokenValue > 0` ⇒ `tokenId ≠ 0`, `data` empty and `value = 0`;
+ * - `tokenValue > 0` ⇒ `tokenId ≠ 0`, `data` empty and `value = 0`, and
+ *   `tokenId` a transferable TRC-10 id (`isValidTrc10TokenId`);
  * - `tokenValue = 0` ⇒ `tokenId = 0`;
  * - no TRX / TRC-10 above int64 or to a system address (the vault reverts
  *   `BadCall`; java-tron would halt);
@@ -131,6 +147,11 @@ export function validateCall(c: Call, index = 0): void {
     if (c.data.length !== 0)
       throw invalidOp(`${at}: TRC-10 call must have empty data`);
     if (c.value !== 0n) throw invalidOp(`${at}: TRC-10 call must have value 0`);
+    if (!isValidTrc10TokenId(c.tokenId)) {
+      throw invalidOp(
+        `${at}: TRC-10 tokenId must be in 1,000,001..2^63-1 (the vault's transferToken reverts otherwise)`,
+      );
+    }
   } else if (c.tokenId !== 0n) {
     throw invalidOp(`${at}: tokenId must be 0 when tokenValue is 0`);
   }
@@ -193,8 +214,19 @@ export function validateOp(op: Op): void {
  * The vault-dependent rules of `SSPVault` on top of `validateOp`: no TRX or
  * TRC-10 transfer to the vault itself (java-tron would halt; the vault
  * reverts `BadCall`) and no fee paid to the vault itself (`FeeFailed`).
+ * `vault` must be the canonical base58 address (`INVALID_INPUT` otherwise).
  */
 export function validateOpForVault(op: Op, vault: TronAddress): void {
+  // The checks below compare canonical base58 strings: any other spelling of
+  // the vault (hex, undefined) would silently match nothing.
+  if (typeof vault !== 'string') {
+    throw invalidInput('vault must be a canonical base58 TRON address');
+  }
+  try {
+    addressToBytes21(vault);
+  } catch {
+    throw invalidInput('vault must be a canonical base58 TRON address');
+  }
   validateOp(op);
   op.calls.forEach((c, i) => {
     if (c.to === vault && (c.value > 0n || c.tokenValue > 0n)) {

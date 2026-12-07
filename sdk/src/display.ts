@@ -1,4 +1,4 @@
-import { isValidAddress, type TronAddress } from './address.js';
+import { isValidAddress, ZERO_ADDRESS, type TronAddress } from './address.js';
 import {
   decodeSelfCall,
   decodeTrc20Approve,
@@ -153,6 +153,12 @@ export type DisplayFee =
  * - `UNKNOWN_CONTRACT`: an `unknown` call with calldata to a contract not in
  *   `tokens` (the vault reverts if it has no code, but nothing here can tell
  *   what it does);
+ * - `TRC20_TRANSFER_TO_ZERO_ADDRESS`: a TRC-20 transfer to address(0) (a
+ *   burn on tokens that allow it);
+ * - `TRC20_TRANSFER_TO_TOKEN_CONTRACT`: a TRC-20 transfer to the token's own
+ *   contract (almost always lost). Both are only ever returned under the
+ *   enterprise policy: the consumer policy refuses such an op
+ *   (`PolicyError` `TRANSFER_RECIPIENT_NOT_ALLOWED`);
  * - `UNLIMITED_APPROVAL`, `TRANSFER_TO_VAULT`, `NO_OP_CALL`.
  */
 export type DisplayWarningCode =
@@ -160,7 +166,9 @@ export type DisplayWarningCode =
   | 'UNKNOWN_TOKEN'
   | 'UNKNOWN_CONTRACT'
   | 'TRANSFER_TO_VAULT'
-  | 'NO_OP_CALL';
+  | 'NO_OP_CALL'
+  | 'TRC20_TRANSFER_TO_ZERO_ADDRESS'
+  | 'TRC20_TRANSFER_TO_TOKEN_CONTRACT';
 
 export interface DisplayWarning {
   readonly code: DisplayWarningCode;
@@ -387,7 +395,9 @@ function allowed(c: DisplayCall, o: DisplayOptions): boolean {
  * signing policy. Throws `INVALID_OP` for an Op the vault would reject and a
  * `PolicyError` (with a stable `reason`) for one the policy refuses:
  *
- * - consumer: only `trxTransfer`, `trc20Transfer` and `trc10Transfer`;
+ * - consumer: only `trxTransfer`, `trc20Transfer` and `trc10Transfer`, and no
+ *   TRC-20 transfer to address(0) or to the token contract itself (the
+ *   enterprise policy shows those with a warning instead);
  * - enterprise: additionally, each only with its explicit opt-in (every flag
  *   defaults to false): `approve` (`allowApprove`), `unknown`
  *   (`allowUnknown`), the `invalidateNonces` self-call
@@ -421,6 +431,26 @@ export function decodeOpForDisplay(op: Op, options: DisplayOptions): OpDisplay {
       c.symbol === null
     ) {
       warnings.push({ code: 'UNKNOWN_TOKEN', index: c.index });
+    }
+    if (
+      c.kind === 'trc20Transfer' &&
+      (c.to === ZERO_ADDRESS || c.to === c.token)
+    ) {
+      // `trc20TransferCall` never builds these; an op built elsewhere can.
+      const code: DisplayWarningCode =
+        c.to === ZERO_ADDRESS
+          ? 'TRC20_TRANSFER_TO_ZERO_ADDRESS'
+          : 'TRC20_TRANSFER_TO_TOKEN_CONTRACT';
+      if (options.policy === 'consumer') {
+        throw new PolicyError(
+          'TRANSFER_RECIPIENT_NOT_ALLOWED',
+          `call ${c.index}: a TRC-20 transfer to ${
+            c.to === ZERO_ADDRESS ? 'address(0)' : 'the token contract itself'
+          } is not allowed by the consumer policy`,
+          c.index,
+        );
+      }
+      warnings.push({ code, index: c.index });
     }
     if (
       (c.kind === 'trxTransfer' ||

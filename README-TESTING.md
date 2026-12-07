@@ -58,7 +58,7 @@ GR power removal and witness pay per block.
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `WITNESS`, `FAUCET` | Genesis SR and genesis-rich account (prefix `ssp-tron-spike/`, baked into the genesis block)                                                                               |
 | `DEPLOYER`          | Deploys the implementation, the factory and the test targets                                                                                                               |
-| `S`                 | SSP energy account: deploys `SSPSponsor` with `consume_user_resource_percent = 0`, `origin_energy_limit = 1,500,000`; stakes 100k TRX for ENERGY; delegates BANDWIDTH to R |
+| `S`                 | SSP energy account: deploys `SSPSponsor` with `consume_user_resource_percent = 0`, `origin_energy_limit = 1,250,000`; stakes 100k TRX for ENERGY; delegates BANDWIDTH to R |
 | `R`                 | Allow-listed relayer: 20 TRX, no energy, delegated bandwidth; always sends with `fee_limit = 0`                                                                            |
 | `OWNER` / `OWNER2`  | Sponsor owner / Ownable2Step target                                                                                                                                        |
 | `U`, `OUTSIDER`     | Self-submitters (escape hatch), never signers                                                                                                                              |

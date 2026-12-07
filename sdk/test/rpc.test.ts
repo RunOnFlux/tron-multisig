@@ -320,7 +320,9 @@ describe('TronHttpClient', () => {
       mock(() => ({
         id: txid,
         blockNumber: 1,
-        receipt: { energy_usage_total: 5 },
+        // a plain TRX transfer: no contract ran, so the node omits receipt.result
+        contractResult: [''],
+        receipt: { net_usage: 268 },
       })).fetch,
     );
     const ok = await okc.getTransactionInfo(txid);

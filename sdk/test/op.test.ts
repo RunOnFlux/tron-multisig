@@ -200,11 +200,15 @@ describe('validateOp: the vault call rules', () => {
     ).not.toThrow();
     expectInvalid(() => validateOp(withCall({ tokenId: 0n, tokenValue: 5n })));
     expectInvalid(() =>
-      validateOp(withCall({ tokenId: 1n, tokenValue: 5n, value: 1n })),
+      validateOp(withCall({ tokenId: 1000001n, tokenValue: 5n, value: 1n })),
     );
     expectInvalid(() =>
       validateOp(
-        withCall({ tokenId: 1n, tokenValue: 5n, data: Uint8Array.of(0) }),
+        withCall({
+          tokenId: 1000001n,
+          tokenValue: 5n,
+          data: Uint8Array.of(0),
+        }),
       ),
     );
   });

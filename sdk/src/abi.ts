@@ -926,6 +926,7 @@ const CUSTOM_ERRORS: readonly (readonly [string, readonly Shape[]])[] = [
   ['NoImplementation()', []],
   ['DeployMismatch()', []],
   ['NotRelayer()', []],
+  ['BadEnergyCap()', []],
   // OpenZeppelin tron-contracts
   ['ReentrancyGuardReentrantCall()', []],
   ['SafeTRC20FailedOperation(address)', ['address']],
@@ -935,6 +936,10 @@ const CUSTOM_ERRORS: readonly (readonly [string, readonly Shape[]])[] = [
   ['FailedDeployment()', []],
   ['InsufficientBalance(uint256,uint256)', ['uint256', 'uint256']],
   ['CloneArgumentsTooLong()', []],
+  ['Create2EmptyBytecode()', []],
+  ['InvalidShortString()', []],
+  // `string` has the ABI encoding of `bytes`; the argument decodes to its UTF-8 bytes.
+  ['StringTooLong(string)', ['bytes']],
 ];
 
 /** Decode `Error(string)`, `Panic(uint256)` and the SSP / OZ custom errors. */
